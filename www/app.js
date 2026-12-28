@@ -1,6 +1,6 @@
 const $=s=>document.querySelector(s);
 const toast=t=>{const e=$("#toast");e.textContent=t;e.classList.add("show");setTimeout(()=>e.classList.remove("show"),2600)};
-let auth=null,db=null,storage=null,user=null,registerMode=false,stopFeed=null,stopChats=null,stopMessages=null,stopGroups=null,stopGroupMessages=null,currentChat=null,currentGroup=null;
+let auth=null,db=null,user=null,registerMode=false,stopFeed=null,stopChats=null,stopMessages=null,stopGroups=null,stopGroupMessages=null,currentChat=null,currentGroup=null;
 const esc=s=>String(s||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const initials=s=>(String(s||"D").trim()[0]||"D").toUpperCase();
 function showError(m){$("#authError").textContent=m}
@@ -9,7 +9,7 @@ function initFirebase(){
  try{
   if(!window.firebase||!window.firebaseConfig)throw new Error("Firebase SDK/config नहीं मिला।");
   if(!firebase.apps.length)firebase.initializeApp(window.firebaseConfig);
-  auth=firebase.auth();db=firebase.firestore();storage=firebase.storage();
+  auth=firebase.auth();db=firebase.firestore();
   auth.onAuthStateChanged(async u=>{
    user=u||null;
    $("#authScreen").classList.toggle("hidden",!!u);
@@ -43,13 +43,24 @@ async function startFeed(){
  stopFeed=db.collection("posts").orderBy("createdAt","desc").limit(60).onSnapshot(s=>{
   const host=$("#posts");host.innerHTML="";
   if(s.empty){host.innerHTML='<div class="empty"><b>अभी कोई पोस्ट नहीं</b><p>अपनी पहली पोस्ट साझा करें।</p></div>';return}
-  s.forEach(d=>{const p=d.data(),liked=(p.likes||[]).includes(user.uid),el=document.createElement("article");el.className="post";el.innerHTML='<div class="postHead"><div class="avatar">'+esc(initials(p.name))+'</div><div><b>'+esc(p.name||"Member")+'</b><small>'+esc(p.email||"dOIT member")+'</small></div></div><p>'+esc(p.text)+'</p><div class="postActions"><button data-like="'+d.id+'">'+(liked?"♥ Liked":"♡ Like")+' · '+(p.likes||[]).length+'</button><span>Community post</span></div>';host.append(el)});
+  s.forEach(d=>{const p=d.data(),liked=(p.likes||[]).includes(user.uid),el=document.createElement("article");el.className="post";el.innerHTML='<div class="postHead"><div class="avatar">'+esc(initials(p.name))+'</div><div><b>'+esc(p.name||"Member")+'</b><small>'+esc(p.email||"dOIT member")+'</small></div></div><p>'+esc(p.text)+'</p>'+(p.imageData||p.imageUrl?'<img class="postImage" src="'+esc(p.imageData||p.imageUrl)+'" alt="Post photo" loading="lazy">':'')+'<div class="postActions"><button data-like="'+d.id+'">'+(liked?"♥ Liked":"♡ Like")+' · '+(p.likes||[]).length+'</button><span>Community post</span></div>';host.append(el)});
  },e=>toast(errorText(e)));
+}
+async function compressPhoto(file){
+ if(!file.type.startsWith("image/"))throw new Error("केवल फोटो अपलोड करें।");
+ const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(new Error("फोटो पढ़ी नहीं जा सकी।"));reader.readAsDataURL(file)});
+ const img=await new Promise((resolve,reject)=>{const el=new Image();el.onload=()=>resolve(el);el.onerror=()=>reject(new Error("फोटो खुल नहीं सकी।"));el.src=data});
+ const canvas=document.createElement("canvas");let scale=Math.min(1,1280/Math.max(img.width,img.height));canvas.width=Math.round(img.width*scale);canvas.height=Math.round(img.height*scale);
+ const ctx=canvas.getContext("2d");ctx.drawImage(img,0,0,canvas.width,canvas.height);
+ let quality=.78,out=canvas.toDataURL("image/jpeg",quality);
+ while(out.length>620000&&quality>.35){quality-=.08;out=canvas.toDataURL("image/jpeg",quality)}
+ if(out.length>620000)throw new Error("यह फोटो बहुत बड़ी है। छोटी फोटो चुनें।");
+ return out;
 }
 $("#postBtn").addEventListener("click",async()=>{
  const text=$("#postInput").value.trim(),file=$("#postImage").files[0];if(!text&&!file)return toast("पोस्ट में टेक्स्ट या फोटो जोड़ें।");if(!user)return;
  $("#postBtn").disabled=true;
- try{let imageUrl="";if(file){if(!file.type.startsWith("image/"))throw new Error("केवल फोटो अपलोड करें।");if(file.size>10*1024*1024)throw new Error("फोटो 10 MB से छोटी होनी चाहिए।");const path="users/"+user.uid+"/posts/"+Date.now()+"_"+file.name.replace(/[^a-zA-Z0-9._-]/g,"_");const snap=await storage.ref(path).put(file);imageUrl=await snap.ref.getDownloadURL()}await db.collection("posts").add({uid:user.uid,name:user.displayName||user.email.split("@")[0],email:user.email,text,imageUrl,likes:[],createdAt:firebase.firestore.FieldValue.serverTimestamp()});$("#postInput").value="";$("#postImage").value="";toast("पोस्ट साझा हो गई।")}
+ try{const imageData=file?await compressPhoto(file):"";await db.collection("posts").add({uid:user.uid,name:user.displayName||user.email.split("@")[0],email:user.email,text,imageData,likes:[],createdAt:firebase.firestore.FieldValue.serverTimestamp()});$("#postInput").value="";$("#postImage").value="";toast("पोस्ट साझा हो गई।")}
  catch(e){toast(errorText(e))}finally{$("#postBtn").disabled=false}
 });
 document.addEventListener("click",async e=>{
