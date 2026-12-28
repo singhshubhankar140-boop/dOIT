@@ -1,0 +1,12 @@
+{
+  "name": "doit",
+  "version": "1.0.0",
+  "private": true,
+  "description": "dOIT mobile app starter",
+  "scripts": { "android:sync": "npx cap sync android" },
+  "dependencies": {
+    "@capacitor/android": "^6.2.1",
+    "@capacitor/core": "^6.2.1"
+  },
+  "devDependencies": { "@capacitor/cli": "^6.2.1" }
+}
