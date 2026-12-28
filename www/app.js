@@ -1,6 +1,6 @@
 const $=s=>document.querySelector(s);
 const toast=t=>{const e=$("#toast");e.textContent=t;e.classList.add("show");setTimeout(()=>e.classList.remove("show"),2600)};
-let auth=null,db=null,user=null,registerMode=false,stopFeed=null,stopChats=null,stopMessages=null,stopGroups=null,stopGroupMessages=null,currentChat=null,currentGroup=null;
+let auth=null,db=null,storage=null,user=null,registerMode=false,stopFeed=null,stopChats=null,stopMessages=null,stopGroups=null,stopGroupMessages=null,currentChat=null,currentGroup=null;
 const esc=s=>String(s||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const initials=s=>(String(s||"D").trim()[0]||"D").toUpperCase();
 function showError(m){$("#authError").textContent=m}
@@ -9,7 +9,7 @@ function initFirebase(){
  try{
   if(!window.firebase||!window.firebaseConfig)throw new Error("Firebase SDK/config नहीं मिला।");
   if(!firebase.apps.length)firebase.initializeApp(window.firebaseConfig);
-  auth=firebase.auth();db=firebase.firestore();
+  auth=firebase.auth();db=firebase.firestore();storage=firebase.storage();
   auth.onAuthStateChanged(async u=>{
    user=u||null;
    $("#authScreen").classList.toggle("hidden",!!u);
@@ -47,9 +47,9 @@ async function startFeed(){
  },e=>toast(errorText(e)));
 }
 $("#postBtn").addEventListener("click",async()=>{
- const text=$("#postInput").value.trim();if(!text)return toast("पहले कुछ लिखें।");if(!user)return;
+ const text=$("#postInput").value.trim(),file=$("#postImage").files[0];if(!text&&!file)return toast("पोस्ट में टेक्स्ट या फोटो जोड़ें।");if(!user)return;
  $("#postBtn").disabled=true;
- try{await db.collection("posts").add({uid:user.uid,name:user.displayName||user.email.split("@")[0],email:user.email,text,likes:[],createdAt:firebase.firestore.FieldValue.serverTimestamp()});$("#postInput").value="";toast("पोस्ट सभी सदस्यों के लिए साझा हुई।")}
+ try{let imageUrl="";if(file){if(!file.type.startsWith("image/"))throw new Error("केवल फोटो अपलोड करें।");if(file.size>10*1024*1024)throw new Error("फोटो 10 MB से छोटी होनी चाहिए।");const path="users/"+user.uid+"/posts/"+Date.now()+"_"+file.name.replace(/[^a-zA-Z0-9._-]/g,"_");const snap=await storage.ref(path).put(file);imageUrl=await snap.ref.getDownloadURL()}await db.collection("posts").add({uid:user.uid,name:user.displayName||user.email.split("@")[0],email:user.email,text,imageUrl,likes:[],createdAt:firebase.firestore.FieldValue.serverTimestamp()});$("#postInput").value="";$("#postImage").value="";toast("पोस्ट साझा हो गई।")}
  catch(e){toast(errorText(e))}finally{$("#postBtn").disabled=false}
 });
 document.addEventListener("click",async e=>{
