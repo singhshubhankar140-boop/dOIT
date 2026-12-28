@@ -1,0 +1,6 @@
+{
+  "appId": "com.doit.app",
+  "appName": "dOIT",
+  "webDir": "www",
+  "bundledWebRuntime": false
+}
